@@ -210,6 +210,19 @@ The server uses environment variables for configuration. A `.env.example` file i
 | `ADMIN_PASSWORD`       | Password for administrative API access (if applicable).                   | `super_secure_admin_password`             |
 | `JWT_SECRET`           | Secret key for signing JWTs (must be at least 32 characters long).        | `a_very_secret_key_for_jwt_tokens_12345`  |
 
+### Frontend: shop server first, cloud as fallback
+
+The frontend is built with these variables. Vite reads them at build time, so on Vercel set them in the project's environment variables, then redeploy.
+
+| Environment Variable | Description | Example |
+| :------------------- | :---------- | :------ |
+| `VITE_API_URL` | The backend to use when the shop server can't be reached. | `https://growatt-server.onrender.com/api/v1` |
+| `VITE_LOCAL_API_URL` | Optional. The shop server's API on the LAN. If set, the app checks its `/health` at startup, every 30 s while on the cloud, and whenever the tab comes back, and uses it whenever it answers. | `http://growatt.lan/api/v1` |
+
+The app on Vercel is HTTPS and the shop server is plain `http://`. Browsers block that call as mixed content, and no CORS header can unblock it. The one exception is Chrome 142 and later (Local Network Access): the app marks its shop-server requests with `targetAddressSpace: "local"`, and Chrome asks once to "allow local network access" for the site. If you allow it, the app switches to the shop server within a moment. Safari, every browser on iOS, and a refused prompt keep using `VITE_API_URL`, with no errors on screen. The backend's CORS already allows any origin with the `Authorization` header, so it needs no change.
+
+Give both backends the same `JWT_SECRET` so one login works on both. If they differ, the app keeps your session and uses the cloud whenever the shop server rejects it, but a login made on the shop server ends when you leave the LAN.
+
 ---
 
 ## 🤝 Contributing Guidelines
