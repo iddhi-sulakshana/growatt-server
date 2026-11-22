@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import queryClient from "@/lib/QueryClient";
 import { useAuthStore } from "@/lib/AuthStore";
+import { apiTarget, useApiTargetStore } from "@/lib/ApiTargetStore";
+import { isLocalFailureStatus, LOCAL_FETCH_OPTIONS } from "@/lib/api-target";
 import { useLiveConnectionStore } from "@/lib/LiveConnectionStore";
 import { nextBackoffMs, parseSseChunk, shouldLogoutOnStatus } from "@/lib/sse";
 import { createWatchdog, STREAM_SILENCE_TIMEOUT_MS } from "@/lib/live-status";
@@ -10,12 +12,17 @@ import type { DeviceStatusData } from "@/types/growatt";
  * Opens the backend's live status stream and writes each reading into the
  * ["device-status"] query cache, so every component using getDeviceStatusService
  * updates the moment a reading arrives. Reconnects with backoff; a 401 logs out.
+ * Streams from the shop server or the cloud (ApiTargetStore) and reopens on a switch.
  */
 export function useLiveDeviceStatus(): void {
     const token = useAuthStore((state) => state.token);
+    const ready = useApiTargetStore((state) => state.ready);
+    const target = useApiTargetStore((state) => state.target);
+    const baseUrl = useApiTargetStore((state) => state.baseUrl);
 
     useEffect(() => {
-        if (!token) return;
+        if (!token || !ready) return;
+        const local = target === "local";
 
         const controller = new AbortController();
         const { setConnected } = useLiveConnectionStore.getState();
@@ -38,16 +45,21 @@ export function useLiveDeviceStatus(): void {
             const watchdog = createWatchdog(STREAM_SILENCE_TIMEOUT_MS, abortConnection);
             watchdog.reset();
             try {
-                const response = await fetch(`${import.meta.env.VITE_API_URL}/growatt/live`, {
+                const response = await fetch(`${baseUrl}/growatt/live`, {
                     headers: { Authorization: `Bearer ${token}` },
                     signal: connection.signal,
+                    ...(local ? LOCAL_FETCH_OPTIONS : {}),
                 });
                 if (shouldLogoutOnStatus(response.status)) {
                     setConnected(false);
-                    useAuthStore.getState().logout();
+                    // The shop server not accepting the session moves to the cloud
+                    // (which reopens this stream); only the cloud's 401 logs out.
+                    if (local) apiTarget.reportLocalUnauthorized(token);
+                    else useAuthStore.getState().logout();
                     return;
                 }
                 if (!response.ok || !response.body) {
+                    if (local && isLocalFailureStatus(response.status)) apiTarget.reportLocalFailure();
                     scheduleReconnect();
                     return;
                 }
@@ -79,8 +91,11 @@ export function useLiveDeviceStatus(): void {
                         if (!useLiveConnectionStore.getState().connected) setConnected(true);
                     }
                 }
+                if (local && !controller.signal.aborted) apiTarget.reportLocalFailure();
                 scheduleReconnect();
             } catch {
+                // Not our own abort (a target switch or unmount): the shop server may be gone.
+                if (local && !controller.signal.aborted) apiTarget.reportLocalFailure();
                 scheduleReconnect();
             } finally {
                 watchdog.stop();
@@ -95,5 +110,5 @@ export function useLiveDeviceStatus(): void {
             clearTimeout(retryTimer);
             setConnected(false);
         };
-    }, [token]);
+    }, [token, ready, target, baseUrl]);
 }
