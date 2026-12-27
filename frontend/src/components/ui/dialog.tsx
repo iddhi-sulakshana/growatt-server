@@ -66,7 +66,7 @@ const DialogContent = ({ className, children }: DialogContentProps) => {
 
 const DialogHeader = ({ children }: DialogHeaderProps) => {
     return (
-        <div className="flex flex-col space-y-1.5 text-center sm:text-left">
+        <div className="flex flex-col space-y-1.5 px-8 text-center sm:pl-0 sm:text-left">
             {children}
         </div>
     );

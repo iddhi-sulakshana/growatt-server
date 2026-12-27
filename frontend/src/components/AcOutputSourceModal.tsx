@@ -7,12 +7,14 @@ import {
     DialogClose,
 } from "./ui/dialog";
 import { Button } from "./ui/button";
+import InverterName from "./InverterName";
 import {
     getAcOutputSourceService,
     useSetAcOutputSource,
 } from "@/service/growatt";
 import { Loader2, BatteryCharging, SunMedium, PlugZap, Shuffle } from "lucide-react";
 import { useInverterModalStore } from "@/lib/InverterModalStore";
+import { useInverter } from "@/lib/InverterContext";
 
 const AC_OUTPUT_OPTIONS = [
     { value: 0, label: "SBU Priority", Icon: BatteryCharging },
@@ -22,7 +24,8 @@ const AC_OUTPUT_OPTIONS = [
 ] as const;
 
 const AcOutputSourceModal = () => {
-    const isOpen = useInverterModalStore((state) => state.isOpen);
+    const { sn } = useInverter();
+    const isOpen = useInverterModalStore((state) => state.openFor === sn);
     const closeModal = useInverterModalStore((state) => state.closeModal);
     const setAcOutputSource = useSetAcOutputSource();
     const [isSetting, setIsSetting] = useState(false);
@@ -65,6 +68,7 @@ const AcOutputSourceModal = () => {
                 <DialogClose onClose={closeModal} />
                 <DialogHeader>
                     <DialogTitle>AC Output Source</DialogTitle>
+                    <InverterName />
                 </DialogHeader>
                 <div className="space-y-4">
                     {currentValue !== null && (

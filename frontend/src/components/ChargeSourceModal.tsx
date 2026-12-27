@@ -7,9 +7,11 @@ import {
     DialogClose,
 } from "./ui/dialog";
 import { Button } from "./ui/button";
+import InverterName from "./InverterName";
 import { getChargeSourceService, useSetChargeSource } from "@/service/growatt";
 import { Loader2, Sun, SunMedium, Zap } from "lucide-react";
 import { useChargeSourceModalStore } from "@/lib/ChargeSourceModalStore";
+import { useInverter } from "@/lib/InverterContext";
 
 const CHARGE_SOURCE_OPTIONS = [
     {
@@ -33,7 +35,8 @@ const CHARGE_SOURCE_OPTIONS = [
 ] as const;
 
 const ChargeSourceModal = () => {
-    const isOpen = useChargeSourceModalStore((state) => state.isOpen);
+    const { sn } = useInverter();
+    const isOpen = useChargeSourceModalStore((state) => state.openFor === sn);
     const closeModal = useChargeSourceModalStore((state) => state.closeModal);
     const setChargeSource = useSetChargeSource();
     const [isSetting, setIsSetting] = useState(false);
@@ -76,6 +79,7 @@ const ChargeSourceModal = () => {
                 <DialogClose onClose={closeModal} />
                 <DialogHeader>
                     <DialogTitle>Set Charge Source</DialogTitle>
+                    <InverterName />
                 </DialogHeader>
                 <div className="space-y-4">
                     {currentValue !== null && (

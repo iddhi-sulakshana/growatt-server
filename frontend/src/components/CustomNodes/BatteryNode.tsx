@@ -16,8 +16,10 @@ import {
 } from "../ui/hover-card";
 import LiveBattery from "../HoverCards/LiveBattery";
 import { useBatteryModalStore } from "@/lib/BatteryModalStore";
+import { useInverter } from "@/lib/InverterContext";
 
 const BatteryNode = () => {
+    const { sn } = useInverter();
     const openModal = useBatteryModalStore((state) => state.openModal);
     const { data } = getDeviceStatusService();
     const batteryPower = Math.abs(Number(data?.data?.batPower ?? 0));
@@ -33,6 +35,7 @@ const BatteryNode = () => {
 
     // Get battery icon based on voltage level
     const getBatteryIcon = () => {
+        if (!data?.data) return Battery; // no reading yet isn't a flat battery
         if (batteryVoltage < BAT_WARNING) {
             return BatteryWarning;
         }
@@ -52,6 +55,7 @@ const BatteryNode = () => {
 
     // Get battery color based on voltage
     const getBatteryColor = () => {
+        if (!data?.data) return "text-gray-500";
         if (batteryVoltage < BAT_WARNING) {
             return "text-red-500";
         }
@@ -74,7 +78,7 @@ const BatteryNode = () => {
     const ChargingIcon = chargingIcons[chargingIconIndex];
     const BatteryIcon = getBatteryIcon();
     const batteryColor = getBatteryColor();
-    const isWarning = batteryVoltage < BAT_WARNING;
+    const isWarning = !!data?.data && batteryVoltage < BAT_WARNING;
 
     return (
         <>
@@ -86,7 +90,7 @@ const BatteryNode = () => {
                             className="flex flex-col w-16 h-16 justify-center items-center cursor-pointer hover:opacity-80 transition-opacity"
                         onClick={(e) => {
                             e.stopPropagation();
-                            openModal();
+                            openModal(sn);
                         }}
                         >
                             {isCharging ? (

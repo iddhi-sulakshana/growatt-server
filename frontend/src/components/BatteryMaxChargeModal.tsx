@@ -7,6 +7,7 @@ import {
     DialogClose,
 } from "./ui/dialog";
 import { Button } from "./ui/button";
+import InverterName from "./InverterName";
 import { Input } from "./ui/input";
 import {
     getMaxChargeCurrentService,
@@ -14,12 +15,14 @@ import {
 } from "@/service/growatt";
 import { Loader2, Sun } from "lucide-react";
 import { useBatteryModalStore } from "@/lib/BatteryModalStore";
+import { useInverter } from "@/lib/InverterContext";
 import { useChargeSourceModalStore } from "@/lib/ChargeSourceModalStore";
 
 const CHARGE_VALUES = [1, 5, 10, 15, 20, 25, 30, 100];
 
 const BatteryMaxChargeModal = () => {
-    const isOpen = useBatteryModalStore((state) => state.isOpen);
+    const { sn } = useInverter();
+    const isOpen = useBatteryModalStore((state) => state.openFor === sn);
     const closeModal = useBatteryModalStore((state) => state.closeModal);
     const openChargeSourceModal = useChargeSourceModalStore(
         (state) => state.openModal,
@@ -81,6 +84,7 @@ const BatteryMaxChargeModal = () => {
                 <DialogClose onClose={closeModal} />
                 <DialogHeader>
                     <DialogTitle>Set Battery Charging Max</DialogTitle>
+                    <InverterName />
                 </DialogHeader>
                 <div className="space-y-4">
                     {isLoading ? (
@@ -164,7 +168,7 @@ const BatteryMaxChargeModal = () => {
                                     className="w-full"
                                     onClick={() => {
                                         closeModal();
-                                        openChargeSourceModal();
+                                        openChargeSourceModal(sn);
                                     }}
                                     disabled={isDisabled}
                                 >

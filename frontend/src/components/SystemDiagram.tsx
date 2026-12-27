@@ -1,17 +1,16 @@
 import {
-    addEdge,
     ReactFlow,
-    useEdgesState,
     useNodesState,
-    type Connection,
     type Edge,
     type Node,
     type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import CustomNode from "./CustomNode";
 import { getDeviceStatusService } from "@/service/growatt";
+import { useInverter } from "@/lib/InverterContext";
+import type { DeviceStatusData } from "@/types/growatt";
 
 const initialNodes: Node[] = [
     // Solar panels - centered above inverter
@@ -70,76 +69,102 @@ const initialNodes: Node[] = [
         type: "custom",
     },
 ];
-const initialEdges: Edge[] = [
-    // Solar panels to inverter
-    {
-        id: "solar1-inverter",
-        source: "solar1",
-        target: "inverter",
-        sourceHandle: "bottom",
-        targetHandle: "top",
-        type: "step",
-        animated: true,
-        style: { stroke: "#00c950", strokeWidth: 3 },
-    },
-    {
-        id: "solar2-inverter",
-        source: "solar2",
-        target: "inverter",
-        sourceHandle: "bottom",
-        targetHandle: "top",
-        type: "step",
-        animated: true,
-        style: { stroke: "#00c950", strokeWidth: 3 },
-    },
-    // Grid to inverter
-    {
-        id: "grid-inverter",
-        source: "grid",
-        target: "inverter",
-        sourceHandle: "right",
-        targetHandle: "left",
-        type: "step",
-        animated: true,
-        style: { stroke: "red", strokeWidth: 3 },
-    },
-    // Inverter to consumption
-    {
-        id: "inverter-consumption",
-        source: "inverter",
-        target: "consumption",
-        sourceHandle: "right",
-        targetHandle: "left",
-        type: "step",
-        animated: true,
-        style: { stroke: "orange", strokeWidth: 3 },
-    },
-    // Battery to inverter (discharging)
-    {
-        id: "battery-inverter",
-        source: "battery",
-        target: "inverter",
-        sourceHandle: "top-source",
-        targetHandle: "bottom-target",
-        type: "step",
-        animated: true,
-        style: { stroke: "#2b7fff", strokeWidth: 3 },
-    },
-];
-
 const disabledColor = "gray";
+
+/** The power flows of a reading. Without one, every line is idle. */
+const edgesFor = (status: DeviceStatusData | null | undefined): Edge[] => {
+    const ppv1 = Number(status?.ppv1) || 0;
+    const ppv2 = Number(status?.ppv2) || 0;
+    const gridPower = Number(status?.gridPower) || 0;
+    const loadPower = Number(status?.loadPower) || 0;
+    const batPower = Number(status?.batPower) || 0;
+
+    return [
+        // Solar panel 1 to inverter
+        {
+            id: "solar1-inverter",
+            source: "solar1",
+            target: "inverter",
+            sourceHandle: "bottom",
+            targetHandle: "top",
+            type: "step",
+            animated: ppv1 > 0,
+            style: {
+                stroke: ppv1 > 0 ? "#00c950" : disabledColor,
+                strokeWidth: 3,
+                opacity: ppv1 > 0 ? 1 : 0.3,
+            },
+        },
+        // Solar panel 2 to inverter
+        {
+            id: "solar2-inverter",
+            source: "solar2",
+            target: "inverter",
+            sourceHandle: "bottom",
+            targetHandle: "top",
+            type: "step",
+            animated: ppv2 > 0,
+            style: {
+                stroke: ppv2 > 0 ? "#00c950" : disabledColor,
+                strokeWidth: 3,
+                opacity: ppv2 > 0 ? 1 : 0.3,
+            },
+        },
+        // Grid to inverter
+        {
+            id: "grid-inverter",
+            source: "grid",
+            target: "inverter",
+            sourceHandle: "right",
+            targetHandle: "left",
+            type: "step",
+            animated: gridPower > 0,
+            style: {
+                stroke: gridPower > 0 ? "red" : disabledColor,
+                strokeWidth: 3,
+                opacity: gridPower > 0 ? 1 : 0.3,
+            },
+        },
+        // Inverter to consumption
+        {
+            id: "inverter-consumption",
+            source: "inverter",
+            target: "consumption",
+            sourceHandle: "right",
+            targetHandle: "left",
+            type: "step",
+            animated: loadPower > 0,
+            style: {
+                stroke: loadPower > 0 ? "orange" : disabledColor,
+                strokeWidth: 3,
+                opacity: loadPower > 0 ? 1 : 0.3,
+            },
+        },
+        // Battery to inverter (discharging) - REMOVED inverter-battery (charging)
+        {
+            id: "battery-inverter",
+            source: batPower > 0 ? "battery" : "inverter",
+            target: batPower > 0 ? "inverter" : "battery",
+            sourceHandle: batPower > 0 ? "top-source" : "bottom",
+            targetHandle: batPower > 0 ? "bottom-target" : "top",
+            type: "step",
+            animated: batPower !== 0,
+            style: {
+                stroke: batPower !== 0 ? "#2b7fff" : disabledColor,
+                strokeWidth: 3,
+                opacity: batPower !== 0 ? 1 : 0.3,
+            },
+        },
+    ];
+};
 
 const SystemDiagram = () => {
     const [nodes] = useNodesState(initialNodes);
-    const [edges, setEdges] = useEdgesState(initialEdges);
     const rfInstance = useRef<ReactFlowInstance | null>(null);
 
+    const { sn } = useInverter();
     const { data: deviceStatus } = getDeviceStatusService();
-
-    const onConnect = useCallback(
-        (params: Edge | Connection) => setEdges((eds) => addEdge(params, eds)),
-        [setEdges]
-    );
+    const edges = useMemo(() => edgesFor(deviceStatus?.data), [deviceStatus?.data]);
 
     useEffect(() => {
         const handleResize = () => {
@@ -149,104 +174,14 @@ const SystemDiagram = () => {
         return () => window.removeEventListener("resize", handleResize);
     }, []);
 
-    useEffect(() => {
-        if (!deviceStatus?.data) return;
-
-        const ppv1 = Number(deviceStatus.data.ppv1) || 0;
-        const ppv2 = Number(deviceStatus.data.ppv2) || 0;
-        const gridPower = Number(deviceStatus.data.gridPower) || 0;
-        const loadPower = Number(deviceStatus.data.loadPower) || 0;
-        const batPower = Number(deviceStatus.data.batPower) || 0;
-
-        const newEdges: Edge[] = [
-            // Solar panel 1 to inverter
-            {
-                id: "solar1-inverter",
-                source: "solar1",
-                target: "inverter",
-                sourceHandle: "bottom",
-                targetHandle: "top",
-                type: "step",
-                animated: ppv1 > 0,
-                style: {
-                    stroke: ppv1 > 0 ? "#00c950" : disabledColor,
-                    strokeWidth: 3,
-                    opacity: ppv1 > 0 ? 1 : 0.3,
-                },
-            },
-            // Solar panel 2 to inverter
-            {
-                id: "solar2-inverter",
-                source: "solar2",
-                target: "inverter",
-                sourceHandle: "bottom",
-                targetHandle: "top",
-                type: "step",
-                animated: ppv2 > 0,
-                style: {
-                    stroke: ppv2 > 0 ? "#00c950" : disabledColor,
-                    strokeWidth: 3,
-                    opacity: ppv2 > 0 ? 1 : 0.3,
-                },
-            },
-            // Grid to inverter
-            {
-                id: "grid-inverter",
-                source: "grid",
-                target: "inverter",
-                sourceHandle: "right",
-                targetHandle: "left",
-                type: "step",
-                animated: gridPower > 0,
-                style: {
-                    stroke: gridPower > 0 ? "red" : disabledColor,
-                    strokeWidth: 3,
-                    opacity: gridPower > 0 ? 1 : 0.3,
-                },
-            },
-            // Inverter to consumption
-            {
-                id: "inverter-consumption",
-                source: "inverter",
-                target: "consumption",
-                sourceHandle: "right",
-                targetHandle: "left",
-                type: "step",
-                animated: loadPower > 0,
-                style: {
-                    stroke: loadPower > 0 ? "orange" : disabledColor,
-                    strokeWidth: 3,
-                    opacity: loadPower > 0 ? 1 : 0.3,
-                },
-            },
-            // Battery to inverter (discharging) - REMOVED inverter-battery (charging)
-            {
-                id: "battery-inverter",
-                source: batPower > 0 ? "battery" : "inverter",
-                target: batPower > 0 ? "inverter" : "battery",
-                sourceHandle: batPower > 0 ? "top-source" : "bottom",
-                targetHandle: batPower > 0 ? "bottom-target" : "top",
-                type: "step",
-                animated: batPower !== 0,
-                style: {
-                    stroke: batPower !== 0 ? "#2b7fff" : disabledColor,
-                    strokeWidth: 3,
-                    opacity: batPower !== 0 ? 1 : 0.3,
-                },
-            },
-        ];
-
-        setEdges(newEdges);
-    }, [deviceStatus, setEdges]);
-
     return (
         <div className="w-full h-full">
             <ReactFlow
+                id={`flow-${sn}`} // two on one page need their own ids
                 nodes={nodes}
                 edges={edges}
                 fitView={true}
                 onInit={(instance) => { rfInstance.current = instance; }}
-                onConnect={onConnect}
                 nodesDraggable={false}
                 panOnDrag={false}
                 zoomOnPinch={false}

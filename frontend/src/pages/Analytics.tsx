@@ -13,11 +13,18 @@ import {
 } from "recharts";
 import ActionButton from "@/components/ActionButton";
 import { getHistoryDataApi } from "@/api/growatt";
+import { getInvertersService } from "@/service/growatt";
+import { defaultInverter, snParam } from "@/lib/inverters";
 import type { DeviceHistoryData } from "@/types/growatt";
 
 const Analytics = () => {
     const { resolvedTheme } = useTheme();
     const isDark = resolvedTheme === "dark";
+    const { data: inverters = [] } = getInvertersService();
+    const [selectedSn, setSelectedSn] = useState<string | null>(null);
+    const inverter =
+        inverters.find(({ sn }) => sn === selectedSn) ??
+        defaultInverter(inverters);
     const [startDate, setStartDate] = useState(() => {
         return new Date().toISOString().split("T")[0];
     });
@@ -111,6 +118,7 @@ const Analytics = () => {
 
             while (hasMore && !shouldStopRef.current) {
                 const response = await getHistoryDataApi({
+                    ...snParam(inverter?.sn ?? ""),
                     startDate,
                     endDate,
                     start: currentStart,
@@ -211,6 +219,32 @@ const Analytics = () => {
                     {/* Date Range Selector */}
                     <div className="bg-white dark:bg-card rounded-lg shadow-md dark:shadow-none dark:border dark:border-border p-2 border-4 border-gray-500 dark:border-border">
                         <div className="flex flex-col md:flex-row gap-4 items-end mb-4">
+                            {inverter && inverters.length > 1 && (
+                                <div className="flex-1 flex gap-2 items-center">
+                                    <label
+                                        htmlFor="inverter"
+                                        className="block text-sm font-medium text-gray-700 dark:text-foreground text-nowrap"
+                                    >
+                                        Inverter
+                                    </label>
+                                    <select
+                                        id="inverter"
+                                        value={inverter.sn}
+                                        onChange={(e) => {
+                                            setSelectedSn(e.target.value);
+                                            setChartData([]); // it's the other inverter's
+                                        }}
+                                        disabled={isLoading}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-green-500 dark:focus:ring-green-400 focus:border-transparent disabled:bg-gray-100 dark:disabled:bg-muted disabled:cursor-not-allowed bg-background dark:bg-background text-foreground"
+                                    >
+                                        {inverters.map(({ sn, label }) => (
+                                            <option key={sn} value={sn}>
+                                                {label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
                             <div className="flex-1 flex gap-2 items-center">
                                 <label className="block text-sm font-medium text-gray-700 dark:text-foreground text-nowrap">
                                     Items per Request
@@ -263,6 +297,7 @@ const Analytics = () => {
                             </div>
                             <button
                                 onClick={handleLoadData}
+                                disabled={!inverter}
                                 className={`px-6 py-2 text-white rounded-lg font-medium ${
                                     isLoading
                                         ? "bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500"

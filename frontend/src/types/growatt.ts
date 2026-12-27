@@ -137,6 +137,7 @@ export type DeviceStatusData = {
     status: string; // Storage device status (0: Operating, 1: Charge, 2: Discharge, 3: Fault, 4: Flash)
     source?: "grobro" | "cloud"; // where the reading came from (local GroBro or Growatt cloud)
     updatedAt?: string; // ISO time the backend received the reading
+    sn?: string; // which inverter it's from (live stream only)
 };
 
 export type DeviceHistoryDataList = {
@@ -430,6 +431,7 @@ export type DeviceHistoryData = {
 };
 
 export const historyDataRequestSchema = z.object({
+    sn: z.string().optional(), // which inverter; the first one when left out
     startDate: z.string().min(1, "Start date is required"),
     endDate: z.string().min(1, "End date is required"),
     start: z.coerce

@@ -1,15 +1,14 @@
 import { create } from "zustand";
 
 interface ChargeSourceModalState {
-    isOpen: boolean;
-    openModal: () => void;
+    /** Serial number of the inverter the pop-up is open for; null when closed. */
+    openFor: string | null;
+    openModal: (sn: string) => void;
     closeModal: () => void;
 }
 
-export const useChargeSourceModalStore = create<ChargeSourceModalState>(
-    (set) => ({
-        isOpen: false,
-        openModal: () => set({ isOpen: true }),
-        closeModal: () => set({ isOpen: false }),
-    })
-);
+export const useChargeSourceModalStore = create<ChargeSourceModalState>((set) => ({
+    openFor: null,
+    openModal: (sn) => set({ openFor: sn }),
+    closeModal: () => set({ openFor: null }),
+}));
