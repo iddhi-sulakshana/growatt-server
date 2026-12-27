@@ -20,6 +20,7 @@ import GROWATTTYPE from "../types/growatt";
 import winston from "winston";
 import PARSEIN from "../utils/parsein";
 import PARSERET from "../utils/parseret";
+import { mergeInverters, toInverters, type Inverter } from "../utils/inverters";
 
 type QueueItem<T> = {
     resolve: (value: T | PromiseLike<T>) => void;
@@ -35,6 +36,7 @@ export default class Growatt {
     private sessionId: string | null = null;
     private plantId: string | null = null;
     private device: Device | null = null;
+    private inverters: Inverter[] = [];
     private queue: QueueItem<any>[] = [];
     private processingQueue: boolean = false;
     private refreshInterval: NodeJS.Timeout | null = null;
@@ -91,18 +93,26 @@ export default class Growatt {
         this.plantId = plantList[0].id;
         winston.info("Growatt: Plant Successfully Selected: " + this.plantId);
 
-        // Get the devices of the plant and get the first device (bypass queue during login)
-        const devices = await this._getDevicesOfPlant(this.plantId);
-        if (devices.length === 0) {
+        // Get the devices of every plant (bypass queue during login). The first device stays
+        // the account's default; the dashboard works from the list of inverters.
+        this.device = null;
+        for (const plant of plantList) {
+            const devices = await this._getDevicesOfPlant(plant.id);
+            this.device ??= devices[0] ?? null;
+            // Added to what's known, not replacing it: a plant whose request failed
+            // comes back empty, and its inverters shouldn't vanish until the next login.
+            this.inverters = mergeInverters(
+                this.inverters,
+                toInverters(plant.id, devices)
+            );
+        }
+        if (!this.device) {
             winston.error("Growatt: Login successful: No device found");
             return;
         }
-        this.device = devices[0];
         winston.info(
-            "Growatt: Device Successfully Selected sn: " +
-                this.device[1] +
-                " type: " +
-                this.device[0]
+            "Growatt: Inverters found: " +
+                (this.inverters.map((inverter) => inverter.sn).join(", ") || "none")
         );
     }
 
@@ -139,6 +149,11 @@ export default class Growatt {
 
     public getDevice(): Device | null {
         return this.device;
+    }
+
+    /** The battery inverters in all of the account's plants. */
+    public getInverters(): Inverter[] {
+        return this.inverters;
     }
 
     public async getPlantList(): Promise<Plant[]> {

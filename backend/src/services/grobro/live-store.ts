@@ -10,7 +10,7 @@ export const LIVE_FRESHNESS_MS = 30_000;
 type Listener = (status: LiveDeviceStatus) => void;
 
 /**
- * Latest device status for the dashboard. GroBro readings win while they're fresh;
+ * Latest status of one inverter for the dashboard. GroBro readings win while they're fresh;
  * otherwise the latest cloud snapshot is current. Cloud data is always kept as the
  * base for fields GroBro doesn't provide (invStatus, deviceType).
  */
@@ -68,4 +68,19 @@ export class LiveStatusStore {
     }
 }
 
-export const liveStatusStore = new LiveStatusStore();
+const stores = new Map<string, LiveStatusStore>();
+
+/** The live status of one inverter, by serial number. */
+export function liveStoreFor(sn: string): LiveStatusStore {
+    let store = stores.get(sn);
+    if (!store) {
+        store = new LiveStatusStore();
+        stores.set(sn, store);
+    }
+    return store;
+}
+
+/** Test helper: forget every inverter's status. */
+export function resetLiveStores(): void {
+    stores.clear();
+}

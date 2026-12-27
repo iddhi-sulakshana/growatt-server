@@ -5,6 +5,7 @@ import {
     getChargeSourceService,
     getDeviceStatusDataService,
     getHistoryDataService,
+    getInvertersService,
     getMaxChargeCurrentService,
     getPlantFaultLogService,
     getPlantWeatherDataService,
@@ -17,6 +18,8 @@ import {
 } from "./service";
 import {
     historyDataRequestSchema,
+    inverterRequestSchema,
+    liveRequestSchema,
     plantFaultLogRequestSchema,
     setAcOutputSourceRequestSchema,
     setChargeSourceRequestSchema,
@@ -24,23 +27,42 @@ import {
 } from "./dto";
 import { getAvailableSettingTypes } from "./inverter-settings";
 import { createLiveStreamHandler } from "./live";
-import { liveStatusStore } from "@/services/grobro/live-store";
+import { liveStoreFor } from "@/services/grobro/live-store";
+import { findInverter } from "@/services/inverters";
 
 const router: ExpressRouter = Router();
 
-// Live device status as Server-Sent Events (GroBro when fresh, cloud otherwise)
-router.get(
-    "/live",
-    createLiveStreamHandler({
-        store: liveStatusStore,
-        refresh: getDeviceStatusDataService,
-    })
-);
+// The inverters the dashboard can show, in display order
+router.get("/inverters", async (_, res) => {
+    try {
+        const response = await getInvertersService();
+        res.sendResponse(response);
+    } catch (error: any) {
+        res.sendResponse(error);
+    }
+});
+
+// Live status of one or more inverters (?sn=A,B) as Server-Sent Events (GroBro when
+// fresh, cloud otherwise)
+const streamLiveStatus = createLiveStreamHandler({
+    storeFor: liveStoreFor,
+    refresh: getDeviceStatusDataService,
+});
+router.get("/live", (req, res) => {
+    try {
+        const { sn } = liveRequestSchema.parse(req.query);
+        const inverters = sn?.length ? sn.map((one) => findInverter(one)) : [findInverter()];
+        streamLiveStatus(res, inverters.map((inverter) => inverter.sn));
+    } catch (error: any) {
+        res.sendResponse(error);
+    }
+});
 
 // Get the status of the device
-router.get("/device-status", async (_, res) => {
+router.get("/device-status", async (req, res) => {
     try {
-        const response = await getDeviceStatusDataService();
+        const { sn } = inverterRequestSchema.parse(req.query);
+        const response = await getDeviceStatusDataService(sn);
         res.sendResponse(response);
     } catch (error: any) {
         res.sendResponse(error);
@@ -48,9 +70,10 @@ router.get("/device-status", async (_, res) => {
 });
 
 // Get the total data of the device
-router.get("/total-data", async (_, res) => {
+router.get("/total-data", async (req, res) => {
     try {
-        const response = await getTotalDataService();
+        const { sn } = inverterRequestSchema.parse(req.query);
+        const response = await getTotalDataService(sn);
         res.sendResponse(response);
     } catch (error: any) {
         res.sendResponse(error);
@@ -124,9 +147,10 @@ router.get("/inverter-settings/types", async (_, res) => {
 });
 
 // Get max charge current
-router.get("/inverter-settings/max-charge-current", async (_, res) => {
+router.get("/inverter-settings/max-charge-current", async (req, res) => {
     try {
-        const response = await getMaxChargeCurrentService();
+        const { sn } = inverterRequestSchema.parse(req.query);
+        const response = await getMaxChargeCurrentService(sn);
         res.sendResponse(response);
     } catch (error: any) {
         res.sendResponse(error);
@@ -134,9 +158,10 @@ router.get("/inverter-settings/max-charge-current", async (_, res) => {
 });
 
 // Get AC output source
-router.get("/inverter-settings/ac-output-source", async (_, res) => {
+router.get("/inverter-settings/ac-output-source", async (req, res) => {
     try {
-        const response = await getAcOutputSourceService();
+        const { sn } = inverterRequestSchema.parse(req.query);
+        const response = await getAcOutputSourceService(sn);
         res.sendResponse(response);
     } catch (error: any) {
         res.sendResponse(error);
@@ -166,9 +191,10 @@ router.post("/inverter-settings/ac-output-source", async (req, res) => {
 });
 
 // Get charge source (0=Solar First, 1=Solar and Utility, 2=Only Solar)
-router.get("/inverter-settings/charge-source", async (_, res) => {
+router.get("/inverter-settings/charge-source", async (req, res) => {
     try {
-        const response = await getChargeSourceService();
+        const { sn } = inverterRequestSchema.parse(req.query);
+        const response = await getChargeSourceService(sn);
         res.sendResponse(response);
     } catch (error: any) {
         res.sendResponse(error);

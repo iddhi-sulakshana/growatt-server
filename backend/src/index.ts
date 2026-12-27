@@ -1,8 +1,9 @@
 import { configLogger, ENV } from "./configs";
 import initializeServer from "./server";
 import { growatt } from "./services/growatt-instance";
-import { liveStatusStore } from "./services/grobro/live-store";
+import { liveStoreFor } from "./services/grobro/live-store";
 import { startGroBroSubscriber } from "./services/grobro/subscriber";
+import { listInverters } from "./services/inverters";
 
 async function main() {
     ENV.configEnvironment();
@@ -12,7 +13,13 @@ async function main() {
     // redis.createRedisClient();
 
     // Local live data from GroBro (optional; the cloud stays the fallback)
-    const grobroClient = startGroBroSubscriber(liveStatusStore);
+    const grobroClient = startGroBroSubscriber({
+        storeFor: liveStoreFor,
+        onlyInverter: () => {
+            const inverters = listInverters();
+            return inverters.length === 1 ? inverters[0]!.sn : null;
+        },
+    });
     logger.info(
         grobroClient
             ? "GroBro: local live data enabled"

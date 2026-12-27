@@ -1,9 +1,46 @@
 paths:
+  /growatt/inverters:
+    get:
+      summary: List the battery inverters in the account, in display order
+      tags:
+        - Growatt
+      responses:
+        '200':
+          description: Inverters retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Inverters retrieved successfully
+                  status:
+                    type: number
+                    example: 200
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sn:
+                          type: string
+                          example: "ABC1234567"
+        '503':
+          description: No inverter is known yet (e.g. the Growatt cloud is unreachable)
+
   /growatt/device-status:
     get:
       summary: Get device status data
       tags:
         - Growatt
+      parameters:
+        - name: sn
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Which inverter, by serial number (see /growatt/inverters). The first one when left out.
       responses:
         '200':
           description: Device status data retrieved successfully
@@ -107,6 +144,13 @@ paths:
       summary: Get total data of the device
       tags:
         - Growatt
+      parameters:
+        - name: sn
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Which inverter, by serial number (see /growatt/inverters). The first one when left out.
       responses:
         '200':
           description: Total data retrieved successfully
@@ -183,6 +227,12 @@ paths:
       tags:
         - Growatt
       parameters:
+        - name: sn
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Which inverter, by serial number (see /growatt/inverters). The first one when left out.
         - name: startDate
           in: query
           required: true
@@ -972,6 +1022,12 @@ paths:
       tags:
         - Growatt
       parameters:
+        - name: sn
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Which inverter, by serial number (see /growatt/inverters). The first one when left out.
         - name: date
           in: query
           required: true
@@ -1094,6 +1150,13 @@ paths:
       tags:
         - Growatt
       description: Retrieves the current max charge current setting for storage devices
+      parameters:
+        - name: sn
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Which inverter, by serial number (see /growatt/inverters). The first one when left out.
       responses:
         '200':
           description: Max charge current retrieved successfully
@@ -1156,6 +1219,9 @@ paths:
               required:
                 - value
               properties:
+                sn:
+                  type: string
+                  description: Which inverter, by serial number. Required when the account has several.
                 value:
                   type: number
                   minimum: 0
@@ -1218,6 +1284,13 @@ paths:
       tags:
         - Growatt
       description: Retrieves the current AC output source setting for storage devices. 0=SBU Priority, 1=Solar First, 2=Utility First, 3=SUB Priority
+      parameters:
+        - name: sn
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Which inverter, by serial number (see /growatt/inverters). The first one when left out.
       responses:
         '200':
           description: AC output source retrieved successfully
@@ -1280,6 +1353,9 @@ paths:
               required:
                 - value
               properties:
+                sn:
+                  type: string
+                  description: Which inverter, by serial number. Required when the account has several.
                 value:
                   type: number
                   minimum: 0

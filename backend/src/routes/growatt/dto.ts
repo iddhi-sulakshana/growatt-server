@@ -1,7 +1,22 @@
 import { z } from "zod";
 import type { DeviceStatusData } from "@/types/types";
 
+/** Which inverter a request is for. Left out: the first one (see findInverter). */
+const inverterSn = z.string().trim().min(1).optional();
+
+export const inverterRequestSchema = z.object({ sn: inverterSn });
+
+/** `sn=A,B`: one live stream can carry several inverters. */
+export const liveRequestSchema = z.object({
+    sn: inverterSn.transform((value) =>
+        value?.split(",").map((sn) => sn.trim()).filter(Boolean)
+    ),
+});
+
+export type GrowattInverter = { sn: string };
+
 export const historyDataRequestSchema = z.object({
+    sn: inverterSn,
     startDate: z.string().min(1, "Start date is required"),
     endDate: z.string().min(1, "End date is required"),
     start: z.coerce
@@ -28,6 +43,7 @@ export type GrowattSubscriptionStatusResponse = {
 };
 
 export const plantFaultLogRequestSchema = z.object({
+    sn: inverterSn,
     date: z.string().min(1, "Date is required"),
     toPageNum: z.coerce
         .number()
@@ -39,6 +55,7 @@ export const plantFaultLogRequestSchema = z.object({
 export type PlantFaultLogRequest = z.infer<typeof plantFaultLogRequestSchema>;
 
 export const setMaxChargeCurrentRequestSchema = z.object({
+    sn: inverterSn,
     value: z.coerce
         .number()
         .int("Value must be an integer")
@@ -61,6 +78,7 @@ export type GetMaxChargeCurrentResponse = {
 
 /** AC output source: 0=SBU Priority, 1=Solar First, 2=Utility First, 3=SUB Priority */
 export const setAcOutputSourceRequestSchema = z.object({
+    sn: inverterSn,
     value: z.coerce
         .number()
         .int("Value must be an integer")
@@ -83,6 +101,7 @@ export type GetAcOutputSourceResponse = {
 
 /** Charge source: 0=Solar First, 1=Solar and Utility, 2=Only Solar */
 export const setChargeSourceRequestSchema = z.object({
+    sn: inverterSn,
     value: z.coerce
         .number()
         .int("Value must be an integer")

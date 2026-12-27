@@ -1,6 +1,7 @@
 import mqtt, { type MqttClient } from "mqtt";
 import winston from "winston";
 import { ENV } from "@/configs";
+import { parseGroBroDevices, type GroBroDevice } from "./devices";
 import type { LiveStatusStore } from "./live-store";
 import type { GroBroState } from "./mapping";
 
@@ -34,15 +35,24 @@ export function handleGroBroMessage(
 }
 
 /**
- * Connects to the broker and feeds GroBro's state into the store. Returns null (feature
- * off) unless the URL and device serial are configured. Never throws; MQTT.js reconnects.
+ * Connects to the broker and feeds each dongle's state into its inverter's store. Returns
+ * null (feature off) unless the URL and a dongle are configured. Never throws; MQTT.js
+ * reconnects.
+ *
+ * A dongle configured without its inverter is used only if the account has a single one
+ * (`onlyInverter`). With several there's no telling whose readings they are, and showing
+ * them under the wrong inverter is worse than using the cloud.
  */
-export function startGroBroSubscriber(store: LiveStatusStore): MqttClient | null {
+export function startGroBroSubscriber(deps: {
+    storeFor: (sn: string) => LiveStatusStore;
+    onlyInverter: () => string | null;
+}): MqttClient | null {
     const url = ENV.GROBRO_MQTT_URL;
-    const device = ENV.GROBRO_DEVICE;
-    if (!url || !device) return null;
+    const devices = parseGroBroDevices(ENV.GROBRO_DEVICE);
+    if (!url || devices.length === 0) return null;
 
-    const topic = grobroStateTopic(device);
+    const handle = createGroBroRouter(devices, deps);
+    const topics = devices.map(({ dongle }) => grobroStateTopic(dongle));
     try {
         const client = mqtt.connect(url, {
             username: ENV.GROBRO_MQTT_USERNAME,
@@ -52,14 +62,12 @@ export function startGroBroSubscriber(store: LiveStatusStore): MqttClient | null
         });
 
         client.on("connect", () => {
-            winston.info(`GroBro: connected to ${url}, subscribing to ${topic}`);
-            client.subscribe(topic, (error) => {
+            winston.info(`GroBro: connected to ${url}, subscribing to ${topics.join(", ")}`);
+            client.subscribe(topics, (error) => {
                 if (error) winston.warn(`GroBro: subscribe failed: ${error.message}`);
             });
         });
-        client.on("message", (_topic, payload) => {
-            handleGroBroMessage(payload, store);
-        });
+        client.on("message", handle);
         client.on("close", () => winston.info("GroBro: connection closed, will retry"));
         client.on("error", (error) => winston.warn(`GroBro: ${error.message}`));
 
@@ -68,4 +76,28 @@ export function startGroBroSubscriber(store: LiveStatusStore): MqttClient | null
         winston.warn(`GroBro: could not start subscriber: ${error?.message ?? error}`);
         return null;
     }
+}
+
+/** Applies each dongle's messages to the store of the inverter it's plugged into. */
+export function createGroBroRouter(
+    devices: GroBroDevice[],
+    deps: { storeFor: (sn: string) => LiveStatusStore; onlyInverter: () => string | null }
+): (topic: string, payload: Buffer | string) => void {
+    const byTopic = new Map(devices.map((device) => [grobroStateTopic(device.dongle), device]));
+    const warned = new Set<string>();
+
+    return (topic, payload) => {
+        const device = byTopic.get(topic);
+        if (!device) return;
+        const sn = device.inverter ?? deps.onlyInverter();
+        if (sn) {
+            handleGroBroMessage(payload, deps.storeFor(sn));
+        } else if (!warned.has(topic)) {
+            warned.add(topic);
+            winston.warn(
+                `GroBro: ignoring dongle ${device.dongle}: set GROBRO_DEVICE to ` +
+                    `${device.dongle}:<inverter serial> to say which inverter it's plugged into`
+            );
+        }
+    };
 }

@@ -3,6 +3,7 @@ import type {
     GetAcOutputSourceResponse,
     GetChargeSourceResponse,
     GetMaxChargeCurrentResponse,
+    GrowattInverter,
     GrowattReloginResponse,
     GrowattSubscriptionStatusResponse,
     HistoryDataRequest,
@@ -16,7 +17,13 @@ import type {
 } from "./dto";
 import HTTP_STATUS from "@/types/status-codes";
 import { growatt } from "@/services/growatt-instance";
-import { liveStatusStore, type LiveDeviceStatus } from "@/services/grobro/live-store";
+import { liveStoreFor, type LiveDeviceStatus } from "@/services/grobro/live-store";
+import {
+    findInverter,
+    findInverterToChange,
+    listInverters,
+    requireCloud,
+} from "@/services/inverters";
 import winston from "winston";
 import type {
     DeviceHistoryDataList,
@@ -26,13 +33,36 @@ import type {
 } from "@/types/types";
 import { SETTING_ACTIONS, STORAGE_SPF5000_SETTINGS } from "./inverter-settings";
 
-export async function getDeviceStatusDataService(): Promise<
-    DataResponse<LiveDeviceStatus>
+/** Keeps an ApiError's own status (an unknown inverter is a 404); anything else is a 500. */
+function toApiError(error: any, fallbackMessage: string): ApiError {
+    if (error instanceof ApiError) return error;
+    return new ApiError(
+        error?.message || fallbackMessage,
+        HTTP_STATUS.INTERNAL_SERVER_ERROR
+    );
+}
+
+export async function getInvertersService(): Promise<
+    DataResponse<GrowattInverter[]>
 > {
+    findInverter(); // throws while none are known, so the dashboard tries again
+    return {
+        message: "Inverters retrieved successfully",
+        status: HTTP_STATUS.OK,
+        data: listInverters().map(({ sn }) => ({ sn })),
+    };
+}
+
+export async function getDeviceStatusDataService(
+    sn?: string
+): Promise<DataResponse<LiveDeviceStatus>> {
     try {
+        const inverter = findInverter(sn);
+        const store = liveStoreFor(inverter.sn);
+
         // Fresh local data from GroBro wins; the cloud is only asked when it's stale.
-        const live = liveStatusStore.current();
-        if (live && liveStatusStore.isLive()) {
+        const live = store.current();
+        if (live && store.isLive()) {
             return {
                 message: "Device status data retrieved successfully",
                 status: HTTP_STATUS.OK,
@@ -40,20 +70,7 @@ export async function getDeviceStatusDataService(): Promise<
             };
         }
 
-        const plantId = growatt.getPlantId();
-        const device = growatt.getDevice();
-
-        if (!plantId || !device) {
-            throw new ApiError(
-                "Growatt: Plant ID or device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
-
-        const data = await growatt.getPlantDeviceStatusData({
-            plantId,
-            device,
-        });
+        const data = await growatt.getPlantDeviceStatusData(requireCloud(inverter));
 
         if (!data) {
             throw new ApiError(
@@ -62,11 +79,11 @@ export async function getDeviceStatusDataService(): Promise<
             );
         }
 
-        liveStatusStore.updateFromCloud(data);
+        store.updateFromCloud(data);
         return {
             message: "Device status data retrieved successfully",
             status: HTTP_STATUS.OK,
-            data: liveStatusStore.current() ?? {
+            data: store.current() ?? {
                 ...data,
                 source: "cloud",
                 updatedAt: new Date().toISOString(),
@@ -74,26 +91,15 @@ export async function getDeviceStatusDataService(): Promise<
         };
     } catch (error: any) {
         winston.error("Growatt: Get device status data failed", error);
-        throw new ApiError(
-            error.message || "Failed to retrieve device status data",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to retrieve device status data");
     }
 }
 
-export async function getTotalDataService(): Promise<
-    DataResponse<DeviceTotalData>
-> {
+export async function getTotalDataService(
+    sn?: string
+): Promise<DataResponse<DeviceTotalData>> {
     try {
-        const plantId = growatt.getPlantId();
-        const device = growatt.getDevice();
-
-        if (!plantId || !device) {
-            throw new ApiError(
-                "Growatt: Plant ID or device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { plantId, device } = requireCloud(findInverter(sn));
 
         const data = await growatt.getPlantDeviceTotalData({
             plantId,
@@ -114,10 +120,7 @@ export async function getTotalDataService(): Promise<
         };
     } catch (error: any) {
         winston.error("Growatt: Get total data failed", error);
-        throw new ApiError(
-            error.message || "Failed to retrieve total data",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to retrieve total data");
     }
 }
 
@@ -145,10 +148,7 @@ export async function reloginService(): Promise<
         };
     } catch (error: any) {
         winston.error("Growatt: Re-login failed", error);
-        throw new ApiError(
-            error.message || "Failed to re-login",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to re-login");
     }
 }
 
@@ -181,15 +181,7 @@ export async function getHistoryDataService(
     payload: HistoryDataRequest
 ): Promise<DataResponse<DeviceHistoryDataList>> {
     try {
-        const plantId = growatt.getPlantId();
-        const device = growatt.getDevice();
-
-        if (!plantId || !device) {
-            throw new ApiError(
-                "Growatt: Plant ID or device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { plantId, device } = requireCloud(findInverter(payload.sn));
 
         const data = await growatt.getPlantDeviceHistoryData({
             plantId,
@@ -213,10 +205,7 @@ export async function getHistoryDataService(
         };
     } catch (error: any) {
         winston.error("Growatt: Get history data failed", error);
-        throw new ApiError(
-            error.message || "Failed to retrieve history data",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to retrieve history data");
     }
 }
 
@@ -248,10 +237,7 @@ export async function getPlantWeatherDataService(): Promise<
         };
     } catch (error: any) {
         winston.error("Growatt: Get plant weather data failed", error);
-        throw new ApiError(
-            error.message || "Failed to retrieve plant weather data",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to retrieve plant weather data");
     }
 }
 
@@ -259,20 +245,12 @@ export async function getPlantFaultLogService(
     payload: PlantFaultLogRequest
 ): Promise<DataResponse<FaultLog>> {
     try {
-        const plantId = growatt.getPlantId();
-        const device = growatt.getDevice();
-
-        if (!plantId || !device) {
-            throw new ApiError(
-                "Growatt: Plant ID or device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { plantId, device } = requireCloud(findInverter(payload.sn));
 
         const data = await growatt.getNewPlantFaultLog({
             plantId,
             date: new Date(payload.date).toISOString().split("T")[0],
-            deviceSn: device[0],
+            deviceSn: device[1],
             toPageNum: payload.toPageNum,
         });
 
@@ -290,10 +268,7 @@ export async function getPlantFaultLogService(
         };
     } catch (error: any) {
         winston.error("Growatt: Get plant fault log failed", error);
-        throw new ApiError(
-            error.message || "Failed to retrieve plant fault log",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to retrieve plant fault log");
     }
 }
 
@@ -301,14 +276,7 @@ export async function setMaxChargeCurrentService(
     payload: SetMaxChargeCurrentRequest
 ): Promise<DataResponse<SetMaxChargeCurrentResponse>> {
     try {
-        const device = growatt.getDevice();
-
-        if (!device) {
-            throw new ApiError(
-                "Growatt: Device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { device } = requireCloud(findInverterToChange(payload.sn));
 
         const [deviceType] = device;
 
@@ -351,25 +319,15 @@ export async function setMaxChargeCurrentService(
         }
     } catch (error: any) {
         winston.error("Growatt: Set max charge current failed", error);
-        throw new ApiError(
-            error.message || "Failed to set max charge current",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to set max charge current");
     }
 }
 
-export async function getMaxChargeCurrentService(): Promise<
-    DataResponse<GetMaxChargeCurrentResponse>
-> {
+export async function getMaxChargeCurrentService(
+    sn?: string
+): Promise<DataResponse<GetMaxChargeCurrentResponse>> {
     try {
-        const device = growatt.getDevice();
-
-        if (!device) {
-            throw new ApiError(
-                "Growatt: Device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { device } = requireCloud(findInverter(sn));
 
         const [deviceType] = device;
 
@@ -412,25 +370,15 @@ export async function getMaxChargeCurrentService(): Promise<
         }
     } catch (error: any) {
         winston.error("Growatt: Get max charge current failed", error);
-        throw new ApiError(
-            error.message || "Failed to get max charge current",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to get max charge current");
     }
 }
 
-export async function getAcOutputSourceService(): Promise<
-    DataResponse<GetAcOutputSourceResponse>
-> {
+export async function getAcOutputSourceService(
+    sn?: string
+): Promise<DataResponse<GetAcOutputSourceResponse>> {
     try {
-        const device = growatt.getDevice();
-
-        if (!device) {
-            throw new ApiError(
-                "Growatt: Device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { device } = requireCloud(findInverter(sn));
 
         const [deviceType] = device;
 
@@ -470,10 +418,7 @@ export async function getAcOutputSourceService(): Promise<
         }
     } catch (error: any) {
         winston.error("Growatt: Get AC output source failed", error);
-        throw new ApiError(
-            error.message || "Failed to get AC output source",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to get AC output source");
     }
 }
 
@@ -481,14 +426,7 @@ export async function setAcOutputSourceService(
     payload: SetAcOutputSourceRequest
 ): Promise<DataResponse<SetAcOutputSourceResponse>> {
     try {
-        const device = growatt.getDevice();
-
-        if (!device) {
-            throw new ApiError(
-                "Growatt: Device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { device } = requireCloud(findInverterToChange(payload.sn));
 
         const [deviceType] = device;
 
@@ -530,25 +468,15 @@ export async function setAcOutputSourceService(
         }
     } catch (error: any) {
         winston.error("Growatt: Set AC output source failed", error);
-        throw new ApiError(
-            error.message || "Failed to set AC output source",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to set AC output source");
     }
 }
 
-export async function getChargeSourceService(): Promise<
-    DataResponse<GetChargeSourceResponse>
-> {
+export async function getChargeSourceService(
+    sn?: string
+): Promise<DataResponse<GetChargeSourceResponse>> {
     try {
-        const device = growatt.getDevice();
-
-        if (!device) {
-            throw new ApiError(
-                "Growatt: Device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { device } = requireCloud(findInverter(sn));
 
         const [deviceType] = device;
 
@@ -585,10 +513,7 @@ export async function getChargeSourceService(): Promise<
         }
     } catch (error: any) {
         winston.error("Growatt: Get charge source failed", error);
-        throw new ApiError(
-            error.message || "Failed to get charge source",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to get charge source");
     }
 }
 
@@ -596,14 +521,7 @@ export async function setChargeSourceService(
     payload: SetChargeSourceRequest
 ): Promise<DataResponse<SetChargeSourceResponse>> {
     try {
-        const device = growatt.getDevice();
-
-        if (!device) {
-            throw new ApiError(
-                "Growatt: Device not available",
-                HTTP_STATUS.INTERNAL_SERVER_ERROR
-            );
-        }
+        const { device } = requireCloud(findInverterToChange(payload.sn));
 
         const [deviceType] = device;
 
@@ -644,9 +562,6 @@ export async function setChargeSourceService(
         }
     } catch (error: any) {
         winston.error("Growatt: Set charge source failed", error);
-        throw new ApiError(
-            error.message || "Failed to set charge source",
-            HTTP_STATUS.INTERNAL_SERVER_ERROR
-        );
+        throw toApiError(error, "Failed to set charge source");
     }
 }

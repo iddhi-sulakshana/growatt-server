@@ -8,6 +8,7 @@ const optionalString = z.preprocess(
 
 const envSchema = z.object({
     // Local GroBro data (all four needed; otherwise the dashboard uses the cloud only).
+    // GROBRO_DEVICE is dongle:inverter[,dongle:inverter], by serial number.
     GROBRO_MQTT_URL: optionalString,
     GROBRO_MQTT_USERNAME: optionalString,
     GROBRO_MQTT_PASSWORD: optionalString,
