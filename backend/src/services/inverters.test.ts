@@ -7,15 +7,15 @@ import { findInverter, findInverterToChange, listInverters, requireCloud } from 
 
 const sns = (list: { sn: string }[]) => list.map((inverter) => inverter.sn);
 
-test("only battery inverters are listed, sorted by serial whatever the portal's order", () => {
+test("only battery inverters are listed, highest serial first whatever the portal's order", () => {
     const list = mergeInverters(
         toInverters("1", [
-            ["storage", "SNB", "", ""],
-            ["max", "SOLAR-ONLY", "", ""],
             ["storage", "SN9", "", ""],
+            ["max", "SOLAR-ONLY", "", ""],
+            ["storage", "SNB", "", ""],
         ])
     );
-    expect(sns(list)).toEqual(["SN9", "SNB"]);
+    expect(sns(list)).toEqual(["SNB", "SN9"]);
 });
 
 test("a cloud entry replaces one known only from a dongle, never the other way round", () => {
@@ -55,15 +55,15 @@ beforeEach(() => {
 });
 
 test("login finds the inverters in every plant, and a failed refresh keeps them", async () => {
-    plants = { "1": [["SNB", "", ""]], "2": [["SN9", "", ""]] };
+    plants = { "1": [["SN9", "", ""]], "2": [["SNB", "", ""]] };
     const growatt = new Growatt();
     await growatt.login();
-    expect(sns(growatt.getInverters())).toEqual(["SN9", "SNB"]);
+    expect(sns(growatt.getInverters())).toEqual(["SNB", "SN9"]);
     expect(growatt.getInverters()[0]!.cloud?.plantId).toBe("2");
 
     plants["2"] = "broken";
     await growatt.login();
-    expect(sns(growatt.getInverters())).toEqual(["SN9", "SNB"]);
+    expect(sns(growatt.getInverters())).toEqual(["SNB", "SN9"]);
 });
 
 test("with the cloud down, an inverter paired with a dongle is still listed", async () => {
@@ -74,10 +74,10 @@ test("with the cloud down, an inverter paired with a dongle is still listed", as
 });
 
 test("choosing an inverter", async () => {
-    plants = { "1": [["SNB", "", ""], ["SN9", "", ""]] };
+    plants = { "1": [["SN9", "", ""], ["SNB", "", ""]] };
     await getGrowattInstance().login();
-    expect(findInverter().sn).toBe("SN9");
-    expect(findInverter("SNB").sn).toBe("SNB");
+    expect(findInverter().sn).toBe("SNB");
+    expect(findInverter("SN9").sn).toBe("SN9");
     expect(() => findInverter("NOPE")).toThrow("No inverter NOPE");
     expect(findInverterToChange("SNB").sn).toBe("SNB");
     expect(() => findInverterToChange()).toThrow("Say which inverter to change");

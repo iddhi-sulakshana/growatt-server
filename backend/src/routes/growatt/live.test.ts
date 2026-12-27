@@ -248,7 +248,7 @@ test("device-status asks the cloud about the inverter that was asked for", async
 });
 
 test("without a serial, device-status answers for the first inverter", async () => {
-    const { restore } = mockAccount((sn) => ({ panelPower: sn === "A" ? "111" : "999" }));
+    const { restore } = mockAccount((sn) => ({ panelPower: sn === "B" ? "111" : "999" }));
     expect((await getDeviceStatusDataService()).data.panelPower).toBe("111");
     restore();
 });

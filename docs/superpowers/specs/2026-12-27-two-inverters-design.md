@@ -25,8 +25,8 @@ the settings go to the other.
 
 ## How
 
-- The backend lists every battery inverter in every plant of the account, sorted by serial number
-  so "Machine 1" and "Machine 2" don't swap. `GET /growatt/inverters` returns the list.
+- The backend lists every battery inverter in every plant of the account, sorted by serial number,
+  highest first (the newer one is Machine 1), so "Machine 1" and "Machine 2" don't swap. `GET /growatt/inverters` returns the list.
 - Every per-inverter route takes `sn`. Without it, reads answer for the first inverter; a settings
   change is refused when there is more than one, so an old cached page can't change the wrong one.
 - One live store per inverter. `GET /growatt/live?sn=A,B` carries both on one connection (browsers
