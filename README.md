@@ -10,6 +10,8 @@ A robust TypeScript backend service designed to interact with Growatt solar moni
 
 The dashboard draws the inverter's power flow as it happens. Readings come from the Shine WiFi-F Pro dongle through [GroBro](deploy/grobro/README.md) about once a second, and the badge in the corner says whether they are live, stale or from the Growatt cloud.
 
+With more than one battery inverter in the account, each gets its own diagram and totals: side by side on a computer, one at a time with a switch on a phone. They are ordered by serial number. To use a dongle's local readings, set `GROBRO_DEVICE` to `dongle:inverter` (both serial numbers; separate several with commas).
+
 <p align="center">
   <img src="docs/live.gif" width="540" alt="The live power flow: Solar 1 and Solar 2 gauges feeding the inverter, grid on standby, consumption and the battery's voltage and power, with the numbers and the flowing lines updating about twice a second, the Live badge, and the clock with the last reading's time to the millisecond">
   <img src="docs/phone-live.gif" width="249" alt="The same live dashboard on a phone in dark mode: the power flow on top and the daily and total energy cards below">
