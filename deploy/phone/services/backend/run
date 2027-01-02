@@ -1,0 +1,15 @@
+#!/bin/sh
+exec 2>&1
+cd /opt/backend
+exec with-env sh -c '
+  if [ -z "$GROWATT_USERNAME" ] || [ -z "$GROWATT_PASSWORD" ] || [ -z "$JWT_SECRET" ]; then
+    echo "set GROWATT_USERNAME, GROWATT_PASSWORD and JWT_SECRET in growatt.env"; sleep 30; exit 1
+  fi
+  export NODE_ENV=production PORT=3000 HOME=/tmp
+  export GROWATT_SERVER="${GROWATT_SERVER:-https://server.growatt.com}"
+  # Checked at boot but unused by the code today; see compose.prod.yaml.
+  export ADMIN_PASSWORD="${ADMIN_PASSWORD:-unused}"
+  export DATABASE_URL="${DATABASE_URL:-postgresql://unused:unused@127.0.0.1:5432/unused}"
+  export REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379}"
+  export GROBRO_MQTT_URL=mqtt://127.0.0.1:1883 GROBRO_MQTT_USERNAME=reader GROBRO_MQTT_PASSWORD="$READER_MQTT_PASS"
+  exec chpst -u growatt:growatt:aid_inet bun run src/index.ts'

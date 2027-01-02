@@ -1,0 +1,5 @@
+#!/bin/sh
+exec 2>&1
+with-env broker-setup || exit 1
+# Started as root; `user mosquitto` in the config drops to that user and its groups.
+exec mosquitto -c /srv/growatt/mosquitto/mosquitto.conf

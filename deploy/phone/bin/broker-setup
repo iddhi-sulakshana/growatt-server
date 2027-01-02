@@ -1,0 +1,65 @@
+#!/bin/sh
+# Writes the broker's certificate, config, logins and access rules, like the `init` container in
+# deploy/grobro/compose.yaml. The certificate is kept until BROKER_NAMES changes.
+set -eu
+: "${BROKER_NAMES:?}" "${DONGLE_SERIALS:?}" "${GROBRO_MQTT_PASS:?}" "${READER_MQTT_PASS:?}"
+out=/srv/growatt/mosquitto
+mkdir -p "$out/certs" "$out/data"
+cd "$out/certs"
+if [ ! -f server-chain.pem ] || [ "$(cat names 2>/dev/null)" != "$BROKER_NAMES" ]; then
+  # BROKER_NAMES is a subjectAltName list: DNS:growatt.lan,IP:192.168.1.5
+  first=${BROKER_NAMES%%,*}
+  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -sha256 -subj "/CN=GroBro Local CA" \
+    -keyout ca.key -out ca.pem \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=${first#*:}" -keyout server.key -out server.csr
+  printf 'subjectAltName=%s\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' "$BROKER_NAMES" > server.ext
+  openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 3650 -sha256 \
+    -extfile server.ext -out server.pem
+  cat server.pem ca.pem > server-chain.pem
+  rm -f server.csr server.ext
+  echo "$BROKER_NAMES" > names
+  echo "generated certificate for $BROKER_NAMES"
+fi
+cd "$out"
+cat > mosquitto.conf <<CONF
+user mosquitto
+persistence true
+persistence_location $out/data/
+autosave_interval 60
+log_dest stdout
+log_type error
+log_type warning
+log_type notice
+log_type information
+log_type subscribe
+log_type unsubscribe
+log_timestamp false
+connection_messages true
+allow_anonymous false
+password_file $out/passwd
+acl_file $out/acl
+listener 1883
+listener 7006
+cafile $out/certs/ca.pem
+certfile $out/certs/server-chain.pem
+keyfile $out/certs/server.key
+CONF
+cat > acl <<'ACL'
+# Dongles log in with username = datalogger serial, password "Growatt".
+pattern write c/33/%u
+pattern read s/33/%u
+user grobro
+topic readwrite #
+user reader
+topic read homeassistant/#
+ACL
+umask 077
+rm -f passwd
+touch passwd
+for sn in $(echo "$DONGLE_SERIALS" | tr ',' ' '); do mosquitto_passwd -b passwd "$sn" Growatt; done
+mosquitto_passwd -b passwd grobro "$GROBRO_MQTT_PASS"
+mosquitto_passwd -b passwd reader "$READER_MQTT_PASS"
+chown -R mosquitto:mosquitto "$out"
+chmod 600 passwd acl certs/ca.key certs/server.key
+echo "mosquitto config ready"

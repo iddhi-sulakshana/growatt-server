@@ -1,0 +1,6 @@
+#!/bin/sh
+# First process in the chroot: starts every service in /etc/service and restarts any that stop.
+set -eu
+mkdir -p /run/nginx /srv/growatt/log
+rm -f /run/nginx/nginx.pid
+exec runsvdir -P /etc/service

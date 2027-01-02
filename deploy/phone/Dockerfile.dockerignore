@@ -1,0 +1,13 @@
+# Only what the image needs; secrets and local test data must never reach it.
+*
+!backend
+!frontend
+!deploy/grobro
+!deploy/phone
+**/node_modules
+**/dist
+**/logs
+**/.env
+**/.env.*
+**/*.log
+**/.DS_Store
