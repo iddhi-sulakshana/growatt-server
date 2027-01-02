@@ -78,3 +78,39 @@ test("status table covers GroBro's SPF enum", () => {
     expect(SPF_SYSTEM_STATUS_CODES["Standby"]).toBe("0");
     expect(SPF_SYSTEM_STATUS_CODES["PV charge and Discharge"]).toBe("12");
 });
+
+const heat = {
+    Inverter_Temp: 49.8,
+    DC_to_DC_Conv_Temp: 35.6,
+    BuckConverter1_Temp: 51.8,
+    BuckConverter2_Temp: 41.1,
+    Inverter_Fan_Speed: 30.0,
+    MPPT_Fan_Speed: 0.0,
+};
+
+test("maps the inverter's temperatures and fan speeds", () => {
+    expect(mapGroBroState({ ...sample, ...heat }, base)).toMatchObject({
+        tempInverter: "49.8",
+        tempDcDc: "35.6",
+        tempBuck1: "51.8",
+        tempBuck2: "41.1",
+        fanInverter: "30",
+        fanMppt: "0",
+    });
+});
+
+test("leaves out temperatures and fan speeds the dongle didn't send", () => {
+    const m = mapGroBroState(sample, base);
+    expect(m).not.toHaveProperty("tempInverter");
+    expect(m).not.toHaveProperty("fanInverter");
+});
+
+test("leaves out impossible readings (0xFFFF means the sensor isn't there)", () => {
+    const m = mapGroBroState(
+        { ...sample, ...heat, BuckConverter2_Temp: 6553.5, MPPT_Fan_Speed: 65535 },
+        base
+    );
+    expect(m).not.toHaveProperty("tempBuck2");
+    expect(m).not.toHaveProperty("fanMppt");
+    expect(m.tempBuck1).toBe("51.8");
+});

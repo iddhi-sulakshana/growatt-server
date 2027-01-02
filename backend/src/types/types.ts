@@ -135,6 +135,13 @@ export type DeviceStatusData = {
     iTotal: string; // Total inverter output current (A)
     rateVA: string; // Apparent power (VA)
     status: string; // Storage device status (0: Operating, 1: Charge, 2: Discharge, 3: Fault, 4: Flash)
+    // Temperatures (°C) and fan speeds (%). Only the dongle sends these; the cloud's status lacks them.
+    tempInverter?: string;
+    tempDcDc?: string;
+    tempBuck1?: string; // solar charger 1
+    tempBuck2?: string; // solar charger 2
+    fanInverter?: string;
+    fanMppt?: string;
 };
 
 export type DeviceHistoryDataList = {

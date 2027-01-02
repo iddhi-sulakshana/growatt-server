@@ -23,7 +23,19 @@ export const SPF_SYSTEM_STATUS_CODES: Record<string, string> = {
     "PV charge and Discharge": "12",
 };
 
-type NumericField = Exclude<keyof DeviceStatusData, "status" | "invStatus" | "deviceType">;
+/** Readings only the dongle has: there's no cloud value to fall back to. */
+type HeatField =
+    | "tempInverter"
+    | "tempDcDc"
+    | "tempBuck1"
+    | "tempBuck2"
+    | "fanInverter"
+    | "fanMppt";
+
+type NumericField = Exclude<
+    keyof DeviceStatusData,
+    "status" | "invStatus" | "deviceType" | HeatField
+>;
 
 /** Dashboard field → GroBro field(s). Several fields are summed. */
 const FIELD_MAP: Record<NumericField, string[]> = {
@@ -48,6 +60,19 @@ const FIELD_MAP: Record<NumericField, string[]> = {
     fAcOutput: ["AC_Out_Freq"],
 };
 
+/** Highest plausible values; a missing sensor reads 0xFFFF (6553.5 °C). */
+const MAX_TEMP_C = 200;
+const MAX_FAN_PERCENT = 100;
+
+const HEAT_MAP: Record<HeatField, { source: string; max: number }> = {
+    tempInverter: { source: "Inverter_Temp", max: MAX_TEMP_C },
+    tempDcDc: { source: "DC_to_DC_Conv_Temp", max: MAX_TEMP_C },
+    tempBuck1: { source: "BuckConverter1_Temp", max: MAX_TEMP_C },
+    tempBuck2: { source: "BuckConverter2_Temp", max: MAX_TEMP_C },
+    fanInverter: { source: "Inverter_Fan_Speed", max: MAX_FAN_PERCENT },
+    fanMppt: { source: "MPPT_Fan_Speed", max: MAX_FAN_PERCENT },
+};
+
 const toNumber = (value: GroBroState[string]): number | null =>
     typeof value === "number" && Number.isFinite(value) ? value : null;
 
@@ -55,6 +80,19 @@ const format = (value: number, decimals: number): string => {
     const factor = 10 ** decimals;
     return String(Math.round(value * factor) / factor);
 };
+
+/** The temperatures and fan speeds in this reading; missing or impossible ones are left out. */
+function mapHeat(state: GroBroState): Partial<Record<HeatField, string>> {
+    const heat: Partial<Record<HeatField, string>> = {};
+    for (const [field, { source, max }] of Object.entries(HEAT_MAP) as [
+        HeatField,
+        { source: string; max: number },
+    ][]) {
+        const value = toNumber(state[source]);
+        if (value !== null && value <= max) heat[field] = format(value, 1);
+    }
+    return heat;
+}
 
 /**
  * Maps GroBro's SPF state onto the cloud's DeviceStatusData shape (all strings).
@@ -85,6 +123,7 @@ export function mapGroBroState(
 
     return {
         ...numeric,
+        ...mapHeat(state),
         status,
         invStatus: fallback("invStatus"),
         deviceType: fallback("deviceType"),
